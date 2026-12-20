@@ -7,21 +7,31 @@ const blank = { status: 'todo' as Status, note: '', favorite: false, minutes: 0 
 const next: Record<Status, Status> = { todo: 'doing', doing: 'done', done: 'todo' }
 const label: Record<Status, string> = { todo: 'Başlanmadı', doing: 'Devam Ediyor', done: 'Tamamlandı' }
 
+const tr = (m: string) =>
+  /invalid login/i.test(m) ? 'E-posta veya şifre yanlış.' :
+  /not confirmed/i.test(m) ? 'E-posta henüz doğrulanmamış. Gelen kutundaki linke tıkla.' :
+  /rate limit/i.test(m) ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.' :
+  /password/i.test(m) ? 'Şifre en az 8 karakter olmalı.' : m
+
 function Gate({ onGuest, onAuth }: { onGuest: () => void; onAuth: (m: 'in' | 'up', e: string, p: string) => Promise<string | null> }) {
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [err, setErr] = useState<string | null>(null); const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState('')
+  const [msg, setMsg] = useState<string | null>(null); const [mode, setMode] = useState<'in' | 'up' | null>(null); const [busy, setBusy] = useState(false)
+  const pick = (m: 'in' | 'up') => { setMode(m); setMsg(null) }
+  const submit = async () => { setBusy(true); const r = await onAuth(mode!, email.trim(), pw); setMsg(r ? tr(r) : null); setBusy(false) }
   return (
     <main className="gate">
       <h1>CCNA Study Space 🎀</h1>
       <p>CCNA 200-301 v2.0 çalışmanı takip et. Ücretsiz.</p>
       <button className="btn" onClick={onGuest}>Misafir olarak devam et</button>
-      <button className="btn alt" onClick={() => setOpen(true)} disabled={!supabase}>Ücretsiz hesap oluştur</button>
+      <button className="btn alt" onClick={() => pick('up')} disabled={!supabase}>Ücretsiz hesap oluştur</button>
+      <button className="btn alt" onClick={() => pick('in')} disabled={!supabase}>Zaten hesabım var, giriş yap</button>
       {!supabase && <small>Hesap özelliği için Supabase ortam değişkenleri gerekli (.env).</small>}
-      {open && <div className="auth">
+      {mode && <div className="auth">
+        <h2>{mode === 'up' ? 'Hesap oluştur' : 'Giriş yap'}</h2>
         <input type="email" placeholder="E-posta" value={email} onChange={e => setEmail(e.target.value)} />
         <input type="password" placeholder="Şifre (en az 8 karakter)" value={pw} onChange={e => setPw(e.target.value)} />
-        <button className="btn" onClick={async () => setErr(await onAuth('up', email, pw))}>Hesap oluştur</button>
-        <button className="btn alt" onClick={async () => setErr(await onAuth('in', email, pw))}>Giriş yap</button>
-        {err && <small role="alert">{err}</small>}
+        <button className="btn" disabled={busy || !email || !pw} onClick={submit}>{mode === 'up' ? 'Hesap oluştur' : 'Giriş yap'}</button>
+        {msg && <small role="alert">{msg}</small>}
       </div>}
     </main>)
 }
@@ -40,7 +50,7 @@ export default function App() {
     if (!supabase) return 'Supabase yapılandırılmamış.'
     const { data, error } = m === 'up' ? await supabase.auth.signUp({ email, password }) : await supabase.auth.signInWithPassword({ email, password })
     if (error) return error.message
-    if (!data.session) return 'E-postanı doğrulayıp tekrar giriş yap.'
+    if (!data.session) return 'Kayıt isteği alındı. Yeni hesapsa e-postandaki linke tıkla. Bu e-posta zaten kayıtlıysa "Zaten hesabım var, giriş yap" ile eski şifrenle gir.'
     setStore(cloudStore(supabase)); return null
   }
   if (!store) return <Gate onGuest={() => setStore(guestStore)} onAuth={auth} />
