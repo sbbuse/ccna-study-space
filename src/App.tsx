@@ -9,7 +9,8 @@ const label: Record<Status, string> = { todo: 'Başlanmadı', doing: 'Devam Ediy
 
 const tr = (m: string) =>
   /invalid login/i.test(m) ? 'E-posta veya şifre yanlış.' :
-  /not confirmed/i.test(m) ? 'E-posta henüz doğrulanmamış. Gelen kutundaki linke tıkla.' :
+  /already registered/i.test(m) ? 'Bu e-posta zaten kayıtlı. "Zaten hesabım var, giriş yap" ile gir.' :
+  /not confirmed/i.test(m) ? 'Bu hesap doğrulama bekliyor. Yönetici doğrulamayı kapatmalı.' :
   /rate limit/i.test(m) ? 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.' :
   /password/i.test(m) ? 'Şifre en az 8 karakter olmalı.' : m
 
@@ -31,6 +32,7 @@ function Gate({ onGuest, onAuth }: { onGuest: () => void; onAuth: (m: 'in' | 'up
         <input type="email" placeholder="E-posta" value={email} onChange={e => setEmail(e.target.value)} />
         <input type="password" placeholder="Şifre (en az 8 karakter)" value={pw} onChange={e => setPw(e.target.value)} />
         <button className="btn" disabled={busy || !email || !pw} onClick={submit}>{mode === 'up' ? 'Hesap oluştur' : 'Giriş yap'}</button>
+        {mode === 'up' && <small>E-posta doğrulaması yok. Şifreni unutursan sıfırlanamaz, bir yere not et.</small>}
         {msg && <small role="alert">{msg}</small>}
       </div>}
     </main>)
@@ -48,9 +50,11 @@ export default function App() {
 
   const auth = async (m: 'in' | 'up', email: string, password: string) => {
     if (!supabase) return 'Supabase yapılandırılmamış.'
-    const { data, error } = m === 'up' ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } }) : await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = m === 'up'
+      ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } })
+      : await supabase.auth.signInWithPassword({ email, password })
     if (error) return error.message
-    if (!data.session) return 'Kayıt isteği alındı. Yeni hesapsa e-postandaki linke tıkla. Bu e-posta zaten kayıtlıysa "Zaten hesabım var, giriş yap" ile eski şifrenle gir.'
+    if (!data.session) return 'Kayıt alındı ama oturum açılmadı. Supabase\'de "Confirm email" kapalı olmalı; kapalıysa "Zaten hesabım var, giriş yap" ile gir.'
     setStore(cloudStore(supabase)); return null
   }
   if (!store) return <Gate onGuest={() => setStore(guestStore)} onAuth={auth} />
@@ -80,9 +84,9 @@ export default function App() {
     <div className="app">
       <header>
         <h1>CCNA Study Space 🎀</h1>
-        <span>{store.mode === 'cloud' ? 'Bulut hesabı' : 'Misafir (veriler bu tarayıcıda)'}</span>
-        <button className="icon" onClick={exportJson} title="JSON dışa aktar"><Download size={18} /></button>
-        <label className="icon" title="JSON içe aktar"><Upload size={18} /><input hidden type="file" accept="application/json" onChange={e => e.target.files?.[0] && importJson(e.target.files[0])} /></label>
+        <span>{store.mode === 'cloud' ? 'Hesabın (bulutta saklanır)' : 'Misafir (veriler bu tarayıcıda)'}</span>
+        <button className="icon" onClick={exportJson} title="Yedek indir (JSON)"><Download size={18} /></button>
+        <label className="icon" title="Yedek yükle (JSON)"><Upload size={18} /><input hidden type="file" accept="application/json" onChange={e => e.target.files?.[0] && importJson(e.target.files[0])} /></label>
         <button className="icon" title="Çıkış" onClick={async () => { await supabase?.auth.signOut(); setStore(null); setProg({}) }}><LogOut size={18} /></button>
       </header>
       <section className="summary">
