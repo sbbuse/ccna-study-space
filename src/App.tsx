@@ -48,7 +48,7 @@ export default function App() {
 
   const auth = async (m: 'in' | 'up', email: string, password: string) => {
     if (!supabase) return 'Supabase yapılandırılmamış.'
-    const { data, error } = m === 'up' ? await supabase.auth.signUp({ email, password }) : await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = m === 'up' ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } }) : await supabase.auth.signInWithPassword({ email, password })
     if (error) return error.message
     if (!data.session) return 'Kayıt isteği alındı. Yeni hesapsa e-postandaki linke tıkla. Bu e-posta zaten kayıtlıysa "Zaten hesabım var, giriş yap" ile eski şifrenle gir.'
     setStore(cloudStore(supabase)); return null
